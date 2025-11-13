@@ -1,0 +1,149 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import Link from 'next/link'
+
+interface Product {
+  id: string
+  name: string
+  description: string
+  price: number
+  stock: number
+  category: string
+  images?: string // stored as JSON string in DB
+}
+
+export default function ProductList() {
+  const [products, setProducts] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [isRetrying, setIsRetrying] = useState(false)
+
+  const parseImages = (imagesField?: string): string[] => {
+    if (!imagesField) return []
+    try {
+      const parsed = JSON.parse(imagesField)
+      if (Array.isArray(parsed)) return parsed.filter(Boolean)
+      return []
+    } catch (e) {
+      console.warn('No se pudo parsear images:', e)
+      return []
+    }
+  }
+
+  const fetchProducts = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/products')
+      if (!res.ok) {
+        // Try to read server-provided JSON error for more detail
+        let serverMsg = ''
+        try {
+          const body = await res.text()
+          serverMsg = body
+        } catch (_) {
+          serverMsg = `HTTP ${res.status}`
+        }
+        throw new Error(`Error en servidor: ${serverMsg}`)
+      }
+
+      const data = await res.json()
+
+      if (!Array.isArray(data)) throw new Error('Respuesta inesperada del servidor')
+
+      // Defensive: only keep products with required properties and normalize images
+      const normalized: Product[] = data.map((p: any) => ({
+        id: p.id,
+        name: p.name || 'Sin nombre',
+        description: p.description || '',
+        price: typeof p.price === 'number' ? p.price : Number(p.price) || 0,
+        stock: typeof p.stock === 'number' ? p.stock : Number(p.stock) || 0,
+        category: (p.category || '').toString().trim(),
+        images: p.images,
+      }))
+
+      setProducts(normalized)
+    } catch (err: any) {
+      console.error('fetchProducts error:', err)
+      setError(err?.message || 'No pudimos cargar los productos')
+    } finally {
+      setLoading(false)
+      setIsRetrying(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchProducts()
+  }, [])
+
+  if (loading) return <div className="loading">Cargando productos...</div>
+
+  if (error) {
+    return (
+      <div className="error">
+        <p>{error}</p>
+        <div style={{ marginTop: '0.5rem' }}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setIsRetrying(true)
+              fetchProducts()
+            }}
+            disabled={isRetrying}
+          >
+            {isRetrying ? 'Reintentando...' : 'Reintentar'}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (products.length === 0) return <div className="text-center mb-3">No hay productos disponibles</div>
+
+  return (
+    <div className="card-grid">
+      {products.map(product => {
+        const imgs = parseImages(product.images)
+        const firstImg = imgs[0] || ''
+
+        return (
+          <div key={product.id} className="product-card">
+            <div className="product-image">
+              {firstImg ? (
+                // Use native img; rely on browser to lazy load or replace with next/image later
+                <img src={firstImg} alt={product.name} />
+              ) : (
+                <span>Sin imagen</span>
+              )}
+            </div>
+            <div className="product-info">
+              <h3 className="product-name">{product.name}</h3>
+              <p className="product-price">${product.price.toFixed(2)}</p>
+              <p className="product-description">{product.description}</p>
+              <p style={{ fontSize: '0.85rem', color: '#666' }}>Stock: {product.stock}</p>
+              <div className="product-actions">
+                <button
+                  className="btn btn-primary"
+                  onClick={() => {
+                    const token = localStorage.getItem('token')
+                    if (!token) {
+                      window.location.href = '/login'
+                      return
+                    }
+                    // TODO: agregar al carrito
+                  }}
+                >
+                  Agregar
+                </button>
+                <Link href={`/producto/${product.id}`} className="btn btn-secondary">
+                  Ver
+                </Link>
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

@@ -1,0 +1,297 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+
+interface Product {
+  id: string
+  name: string
+  description: string
+  price: number
+  stock: number
+  category: string
+}
+
+export default function AdminProductosPage() {
+  const [products, setProducts] = useState<Product[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    price: '',
+    stock: '',
+    category: '',
+  })
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const router = useRouter()
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+
+  useEffect(() => {
+    if (!token) {
+      router.push('/login')
+      return
+    }
+    fetchProducts()
+  }, [token, router])
+
+  const fetchProducts = async () => {
+    try {
+      const res = await fetch('/api/products')
+      if (!res.ok) throw new Error('Error al cargar productos')
+      const data = await res.json()
+      setProducts(data)
+    } catch (err) {
+      setError('Error al cargar productos')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    const endpoint = editingId ? `/api/products/${editingId}` : '/api/products'
+    const method = editingId ? 'PUT' : 'POST'
+
+    try {
+      let images: string[] = []
+      if (imageFile) {
+        // convertir a dataURL
+        const dataUrl = await new Promise<string | null>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = () => reject(null)
+          reader.readAsDataURL(imageFile)
+        })
+
+        if (dataUrl) {
+          const upRes = await fetch('/api/admin/upload', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': token || '',
+            },
+            body: JSON.stringify({ image: dataUrl }),
+          })
+          if (upRes.ok) {
+            const upData = await upRes.json()
+            images = [upData.url]
+          }
+        }
+      }
+
+      const res = await fetch(endpoint, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': token || '',
+        },
+        body: JSON.stringify({
+          ...formData,
+          price: parseFloat(formData.price),
+          stock: parseInt(formData.stock),
+          images,
+        }),
+      })
+
+      if (!res.ok) throw new Error('Error al guardar producto')
+
+      fetchProducts()
+      resetForm()
+      setShowForm(false)
+    } catch (err) {
+      setError('Error al guardar producto')
+    }
+  }
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files && e.target.files[0]
+    if (f) setImageFile(f)
+  }
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('¿Estás seguro de que deseas eliminar este producto?')) return
+
+    try {
+      const res = await fetch(`/api/products/${id}`, {
+        method: 'DELETE',
+        headers: { 'x-user-id': token || '' },
+      })
+
+      if (!res.ok) throw new Error('Error al eliminar')
+      fetchProducts()
+    } catch (err) {
+      setError('Error al eliminar producto')
+    }
+  }
+
+  const handleEdit = (product: Product) => {
+    setFormData({
+      name: product.name,
+      description: product.description,
+      price: product.price.toString(),
+      stock: product.stock.toString(),
+      category: product.category,
+    })
+    setEditingId(product.id)
+    setShowForm(true)
+  }
+
+  const resetForm = () => {
+    setFormData({
+      name: '',
+      description: '',
+      price: '',
+      stock: '',
+      category: '',
+    })
+    setEditingId(null)
+  }
+
+  if (loading) return <div className="loading">Cargando productos...</div>
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
+        <h1>Gestionar Productos</h1>
+        <button
+          onClick={() => {
+            resetForm()
+            setShowForm(!showForm)
+          }}
+          className="btn btn-primary"
+        >
+          {showForm ? 'Cancelar' : '+ Nuevo Producto'}
+        </button>
+      </div>
+
+      {error && <div className="error">{error}</div>}
+
+      {showForm && (
+        <div className="card" style={{ marginBottom: '2rem' }}>
+          <h2 style={{ marginBottom: '1.5rem' }}>
+            {editingId ? 'Editar Producto' : 'Nuevo Producto'}
+          </h2>
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label>Nombre</label>
+              <input
+                type="text"
+                value={formData.name}
+                onChange={e => setFormData({ ...formData, name: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Descripción</label>
+              <textarea
+                value={formData.description}
+                onChange={e => setFormData({ ...formData, description: e.target.value })}
+                required
+                rows={3}
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+              <div className="form-group">
+                <label>Precio ($)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formData.price}
+                  onChange={e => setFormData({ ...formData, price: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Stock</label>
+                <input
+                  type="number"
+                  value={formData.stock}
+                  onChange={e => setFormData({ ...formData, stock: e.target.value })}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>Categoría</label>
+              <select
+                value={formData.category}
+                onChange={e => setFormData({ ...formData, category: e.target.value })}
+                required
+              >
+                <option value="">Selecciona una categoría</option>
+                <option value="sofas">Sofás</option>
+                <option value="mesas">Mesas</option>
+                <option value="sillas">Sillas</option>
+                <option value="camas">Camas</option>
+                <option value="armarios">Armarios</option>
+                <option value="accesorios">Accesorios</option>
+              </select>
+            </div>
+
+            <div className="form-group">
+              <label>Foto del producto (opcional)</label>
+              <input type="file" accept="image/*" onChange={handleFileChange} />
+            </div>
+
+            <button type="submit" className="btn btn-success">
+              {editingId ? 'Actualizar' : 'Crear'} Producto
+            </button>
+          </form>
+        </div>
+      )}
+
+      <div className="card">
+        {products.length === 0 ? (
+          <p className="text-center">No hay productos. Crea el primero.</p>
+        ) : (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Precio</th>
+                <th>Stock</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map(product => (
+                <tr key={product.id}>
+                  <td>{product.name}</td>
+                  <td style={{ textTransform: 'capitalize' }}>{product.category}</td>
+                  <td>${product.price.toFixed(2)}</td>
+                  <td>{product.stock}</td>
+                  <td>
+                    <button
+                      onClick={() => handleEdit(product)}
+                      className="btn btn-secondary"
+                      style={{ marginRight: '0.5rem', padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      onClick={() => handleDelete(product.id)}
+                      className="btn btn-danger"
+                      style={{ padding: '0.4rem 0.8rem', fontSize: '0.85rem' }}
+                    >
+                      Eliminar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  )
+}
