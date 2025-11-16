@@ -4,7 +4,10 @@ import { prisma } from '@/lib/prisma'
 // Crear orden desde carrito
 export async function POST(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id')
+    // x-user-id puede contener JWT o userId directo; usar helper para extraer
+    const { parseUserId } = await import('@/lib/auth')
+    const userHeader = req.headers.get('x-user-id')
+    const userId = parseUserId(userHeader)
     if (!userId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }

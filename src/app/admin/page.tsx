@@ -33,11 +33,18 @@ export default function AdminPage() {
       const res = await fetch('/api/admin/stats', {
         headers: { 'x-user-id': token || '' },
       })
-      if (!res.ok) throw new Error('Error al cargar estadísticas')
+      if (!res.ok) {
+        let body = null
+        try { body = await res.json() } catch (_) { body = await res.text().catch(() => null) }
+        const msg = body && (body.error || JSON.stringify(body)) ? (body.error || JSON.stringify(body)) : 'Error al cargar estadísticas'
+        // mostrar detalles en modo desarrollo si vienen
+        const details = body && (body.details || body.message) ? `: ${body.details || body.message}` : ''
+        throw new Error(msg + details)
+      }
       const data = await res.json()
       setStats(data)
     } catch (err) {
-      setError('Error al cargar estadísticas')
+      setError(err instanceof Error ? err.message : 'Error al cargar estadísticas')
     } finally {
       setLoading(false)
     }

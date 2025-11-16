@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 
+// aceptar token JWT o userId directo
+import { parseUserId } from '@/lib/auth'
+
 // Obtener estadísticas del admin
 export async function GET(req: NextRequest) {
   try {
-    const adminId = req.headers.get('x-user-id')
+    const userHeader = req.headers.get('x-user-id')
+    const adminId = parseUserId(userHeader)
     if (!adminId) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
     }
 
     // Verificar que es admin
-    const user = await prisma.user.findUnique({
-      where: { id: adminId },
-    })
+    const user = await prisma.user.findUnique({ where: { id: adminId } })
 
     if (user?.role !== 'admin') {
       return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
@@ -67,9 +69,8 @@ export async function GET(req: NextRequest) {
     })
   } catch (error) {
     console.error('Error al obtener estadísticas:', error)
-    return NextResponse.json(
-      { error: 'Error al obtener estadísticas' },
-      { status: 500 }
-    )
+    const body: any = { error: 'Error al obtener estadísticas' }
+    if (process.env.NODE_ENV !== 'production') body.details = (error as any)?.message || String(error)
+    return NextResponse.json(body, { status: 500 })
   }
 }

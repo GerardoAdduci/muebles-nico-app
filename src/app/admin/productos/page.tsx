@@ -11,6 +11,7 @@ interface Product {
   price: number
   stock: number
   category: string
+  images?: any
 }
 
 export default function AdminProductosPage() {
@@ -27,6 +28,7 @@ export default function AdminProductosPage() {
     category: '',
   })
   const [imageFile, setImageFile] = useState<File | null>(null)
+  const [previewImage, setPreviewImage] = useState<string | null>(null)
   const router = useRouter()
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
   const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null
@@ -72,7 +74,7 @@ export default function AdminProductosPage() {
     const method = editingId ? 'PUT' : 'POST'
 
     try {
-      let images: string[] = []
+      let images: string[] | undefined = undefined
       if (imageFile) {
         // convertir a dataURL
         const dataUrl = await new Promise<string | null>((resolve, reject) => {
@@ -98,18 +100,28 @@ export default function AdminProductosPage() {
         }
       }
 
+      // Construir el body: incluir `images` solo si subimos una nueva imagen
+      const bodyPayload: any = {
+        ...formData,
+        price: parseFloat(formData.price),
+        stock: parseInt(formData.stock),
+      }
+
+      // Si estamos creando o si se subió imagen, incluir images
+      if (!editingId) {
+        bodyPayload.images = images || []
+      } else if (images !== undefined) {
+        // editing and new image was uploaded -> override
+        bodyPayload.images = images
+      }
+
       const res = await fetch(endpoint, {
         method,
         headers: {
           'Content-Type': 'application/json',
           'x-user-id': token || '',
         },
-        body: JSON.stringify({
-          ...formData,
-          price: parseFloat(formData.price),
-          stock: parseInt(formData.stock),
-          images,
-        }),
+        body: JSON.stringify(bodyPayload),
       })
 
       if (!res.ok) {
@@ -129,7 +141,13 @@ export default function AdminProductosPage() {
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files && e.target.files[0]
-    if (f) setImageFile(f)
+    if (f) {
+      setImageFile(f)
+      // mostrar preview local inmediatamente
+      const reader = new FileReader()
+      reader.onload = () => setPreviewImage(reader.result as string)
+      reader.readAsDataURL(f)
+    }
   }
 
   const handleDelete = async (id: string) => {
@@ -162,6 +180,23 @@ export default function AdminProductosPage() {
     })
     setEditingId(product.id)
     setShowForm(true)
+    // intentamos obtener la primera imagen (product.images puede venir string o array)
+    try {
+      if (product.images) {
+        let imgs: string[] = []
+        if (typeof product.images === 'string') {
+          imgs = JSON.parse(product.images)
+        } else if (Array.isArray(product.images)) {
+          imgs = product.images
+        }
+        if (imgs.length > 0) setPreviewImage(imgs[0])
+        else setPreviewImage(null)
+      } else {
+        setPreviewImage(null)
+      }
+    } catch (err) {
+      setPreviewImage(null)
+    }
   }
 
   const resetForm = () => {
@@ -173,6 +208,8 @@ export default function AdminProductosPage() {
       category: '',
     })
     setEditingId(null)
+    setImageFile(null)
+    setPreviewImage(null)
   }
 
   if (loading) return <div className="loading">Cargando productos...</div>
@@ -262,7 +299,12 @@ export default function AdminProductosPage() {
 
             <div className="form-group">
               <label>Foto del producto (opcional)</label>
-              <input type="file" accept="image/*" onChange={handleFileChange} />
+                {previewImage && (
+                  <div style={{ marginBottom: '0.75rem' }}>
+                    <img src={previewImage} alt="Preview" style={{ maxWidth: '200px', maxHeight: '150px', objectFit: 'cover' }} />
+                  </div>
+                )}
+                <input type="file" accept="image/*" onChange={handleFileChange} />
             </div>
 
             <button type="submit" className="btn btn-success">

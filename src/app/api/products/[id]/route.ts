@@ -43,18 +43,25 @@ export async function PUT(req: NextRequest, context: any) {
       return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
     }
 
-    const { name, description, price, stock, category, images } = await req.json()
+    const body = await req.json()
+    const { name, description, price, stock, category, images } = body
+
+    const updateData: any = {
+      name,
+      description,
+      price,
+      stock,
+      category,
+    }
+
+    // Incluir images solo si viene en el body (permitir no modificarla)
+    if (Object.prototype.hasOwnProperty.call(body, 'images')) {
+      updateData.images = JSON.stringify(images || [])
+    }
 
     const product = await prisma.product.update({
       where: { id: params.id },
-      data: {
-        name,
-        description,
-        price,
-        stock,
-        category,
-        images: JSON.stringify(images || []),
-      },
+      data: updateData,
     })
 
     return NextResponse.json(product)
