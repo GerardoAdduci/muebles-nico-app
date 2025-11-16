@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
-import { parseUserId } from '@/lib/auth'
+import { parseUserId, parseUserFromHeader } from '@/lib/auth'
 import cloudinary from 'cloudinary'
 
 cloudinary.v2.config({
@@ -15,8 +15,16 @@ export async function POST(req: NextRequest) {
     const userId = parseUserId(userHeader)
     if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-    const user = await prisma.user.findUnique({ where: { id: userId } })
-    if (!user || user.role !== 'admin') return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
+    const parsed = parseUserFromHeader(userHeader)
+    let isAdmin = false
+    if (parsed && parsed.role === 'admin') {
+      isAdmin = true
+    } else {
+      const user = await prisma.user.findUnique({ where: { id: userId } })
+      if (user && user.role === 'admin') isAdmin = true
+    }
+
+    if (!isAdmin) return NextResponse.json({ error: 'Acceso denegado' }, { status: 403 })
 
     const { image } = await req.json()
     if (!image) return NextResponse.json({ error: 'No image provided' }, { status: 400 })

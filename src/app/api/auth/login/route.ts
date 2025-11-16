@@ -21,8 +21,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Email o contraseña inválidos' }, { status: 401 })
     }
 
-    // Generar token
-    const token = generateToken(user.id)
+    // Generar token (incluimos role en el payload)
+    const token = generateToken(user.id, user.role)
 
     return NextResponse.json({
       user: {

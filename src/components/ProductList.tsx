@@ -31,6 +31,30 @@ export default function ProductList() {
     }
   }
 
+  // Normalize image URLs coming from the DB. Some entries may be stored
+  // as simple placeholder paths like `300x300?text=Armario` or missing
+  // the scheme. This helper ensures the browser receives a usable URL.
+  const normalizeImageUrl = (url?: string) => {
+    if (!url) return ''
+    let s = String(url).trim()
+    // already absolute
+    if (/^https?:\/\//i.test(s)) return s
+    // protocol-relative (//domain/path)
+    if (/^\/\//.test(s)) return `https:${s}`
+    // placeholder-like short form: `300x300?text=Foo` -> add via.placeholder.com
+    if (/^\d+x\d+(\?.*)?$/.test(s)) return `https://via.placeholder.com/${s}`
+    // starts with just dimensions and text but without question mark
+    if (/^\d+x\d+$/.test(s)) return `https://via.placeholder.com/${s}`
+    // contains placeholder host but somehow missing scheme (e.g. "via.placeholder.com/300x300")
+    if (/placeholder\.com\//i.test(s) && !/^https?:\/\//i.test(s)) {
+      return `https://${s.replace(/^\/+/, '')}`
+    }
+    // relative path -> make it absolute to current origin
+    if (s.startsWith('/')) return window.location.origin + s
+    // otherwise, return as-is (may still fail but we tried best effort)
+    return s
+  }
+
   const fetchProducts = async () => {
     setLoading(true)
     setError(null)
@@ -104,7 +128,7 @@ export default function ProductList() {
   return (
     <div className="card-grid">
       {products.map(product => {
-        const imgs = parseImages(product.images)
+        const imgs = parseImages(product.images).map(normalizeImageUrl)
         const firstImg = imgs[0] || ''
 
         return (

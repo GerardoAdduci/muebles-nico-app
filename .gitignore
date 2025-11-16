@@ -29,3 +29,7 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# Prisma local DB (do not commit)
+prisma/prisma/dev.db
+prisma/dev.db

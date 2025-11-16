@@ -8,10 +8,11 @@ declare module 'next/server' {
 
 declare module '@/lib/auth' {
   export function parseUserId(headerValue: any): string | null
+  export function parseUserFromHeader(headerValue: any): { userId: string; role?: string } | null
   export function hashPassword(password: string): Promise<string>
   export function verifyPassword(password: string, hash: string): Promise<boolean>
-  export function generateToken(userId: string): string
-  export function verifyToken(token: string): { userId: string } | null
+  export function generateToken(userId: string, role?: string): string
+  export function verifyToken(token: string): { userId: string; role?: string } | null
 }
 
 // Fallback for stripe apiVersion literal mismatches in editor temporary files
