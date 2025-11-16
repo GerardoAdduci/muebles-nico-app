@@ -29,23 +29,37 @@ export default function AdminProductosPage() {
   const [imageFile, setImageFile] = useState<File | null>(null)
   const router = useRouter()
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+  const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null
+  const currentUser = storedUser ? JSON.parse(storedUser as string) : null
 
   useEffect(() => {
     if (!token) {
       router.push('/login')
       return
     }
+
+    // Si el usuario logueado no es admin, mostrar mensaje claro
+    if (currentUser && currentUser.role !== 'admin') {
+      setError('Acceso denegado: se requiere cuenta de administrador')
+      setLoading(false)
+      return
+    }
+
     fetchProducts()
   }, [token, router])
 
   const fetchProducts = async () => {
     try {
       const res = await fetch('/api/products')
-      if (!res.ok) throw new Error('Error al cargar productos')
+      if (!res.ok) {
+        let txt = ''
+        try { txt = await res.text() } catch (_) { txt = `HTTP ${res.status}` }
+        throw new Error(txt)
+      }
       const data = await res.json()
       setProducts(data)
     } catch (err) {
-      setError('Error al cargar productos')
+      setError(err instanceof Error ? err.message : 'Error al cargar productos')
     } finally {
       setLoading(false)
     }
@@ -98,13 +112,18 @@ export default function AdminProductosPage() {
         }),
       })
 
-      if (!res.ok) throw new Error('Error al guardar producto')
+      if (!res.ok) {
+        // try to get server error details
+        let text = ''
+        try { text = await res.text() } catch (_) { text = `HTTP ${res.status}` }
+        throw new Error(text)
+      }
 
       fetchProducts()
       resetForm()
       setShowForm(false)
     } catch (err) {
-      setError('Error al guardar producto')
+      setError(err instanceof Error ? err.message : 'Error al guardar producto')
     }
   }
 
@@ -122,10 +141,14 @@ export default function AdminProductosPage() {
         headers: { 'x-user-id': token || '' },
       })
 
-      if (!res.ok) throw new Error('Error al eliminar')
+      if (!res.ok) {
+        let text = ''
+        try { text = await res.text() } catch (_) { text = `HTTP ${res.status}` }
+        throw new Error(text)
+      }
       fetchProducts()
     } catch (err) {
-      setError('Error al eliminar producto')
+      setError(err instanceof Error ? err.message : 'Error al eliminar producto')
     }
   }
 
