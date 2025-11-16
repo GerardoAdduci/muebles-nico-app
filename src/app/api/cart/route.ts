@@ -1,71 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { parseUserId } from '@/lib/auth'
 
-// Obtener carrito del usuario
 export async function GET(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id')
-    if (!userId) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-    }
+    const userHeader = req.headers.get('x-user-id')
+    const userId = parseUserId(userHeader)
+    if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-    const cartItems = await prisma.cartItem.findMany({
+    const items = await prisma.cartItem.findMany({
       where: { userId },
-      include: {
-        product: true,
-      },
+      include: { product: true },
     })
 
-    return NextResponse.json(cartItems)
+    return NextResponse.json(items)
   } catch (error) {
-    console.error('Error al obtener carrito:', error)
-    return NextResponse.json(
-      { error: 'Error al obtener carrito' },
-      { status: 500 }
-    )
+    console.error('Error en GET /api/cart:', error)
+    return NextResponse.json({ error: 'Error al obtener carrito' }, { status: 500 })
   }
 }
 
-// Agregar al carrito
 export async function POST(req: NextRequest) {
   try {
-    const userId = req.headers.get('x-user-id')
-    if (!userId) {
-      return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
-    }
+    const userHeader = req.headers.get('x-user-id')
+    const userId = parseUserId(userHeader)
+    if (!userId) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
     const { productId, quantity } = await req.json()
+    if (!productId) return NextResponse.json({ error: 'productId required' }, { status: 400 })
+    const qty = typeof quantity === 'number' && quantity > 0 ? quantity : 1
 
-    const existingItem = await prisma.cartItem.findUnique({
-      where: { userId_productId: { userId, productId } },
-    })
-
-    if (existingItem) {
-      const updated = await prisma.cartItem.update({
-        where: { userId_productId: { userId, productId } },
-        data: { quantity: existingItem.quantity + quantity },
-        include: { product: true },
-      })
-      return NextResponse.json(updated)
+    // if exists, increment quantity
+    const existing = await prisma.cartItem.findUnique({ where: { userId_productId: { userId, productId } } })
+    let item
+    if (existing) {
+      item = await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: existing.quantity + qty } })
+    } else {
+      item = await prisma.cartItem.create({ data: { userId, productId, quantity: qty } })
     }
 
-    const cartItem = await prisma.cartItem.create({
-      data: {
-        userId,
-        productId,
-        quantity,
-      },
-      include: {
-        product: true,
-      },
-    })
-
-    return NextResponse.json(cartItem, { status: 201 })
+    return NextResponse.json(item)
   } catch (error) {
-    console.error('Error al agregar al carrito:', error)
-    return NextResponse.json(
-      { error: 'Error al agregar al carrito' },
-      { status: 500 }
-    )
+    console.error('Error en POST /api/cart:', error)
+    return NextResponse.json({ error: 'Error al añadir al carrito' }, { status: 500 })
   }
 }

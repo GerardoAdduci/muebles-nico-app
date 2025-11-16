@@ -18,6 +18,9 @@ export default function ProductList() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isRetrying, setIsRetrying] = useState(false)
+  const storedUser = typeof window !== 'undefined' ? localStorage.getItem('user') : null
+  const currentUser = storedUser ? JSON.parse(storedUser as string) : null
+  const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
 
   const parseImages = (imagesField?: string): string[] => {
     if (!imagesField) return []
@@ -133,14 +136,14 @@ export default function ProductList() {
 
         return (
           <div key={product.id} className="product-card">
-            <div className="product-image">
-              {firstImg ? (
-                // Use native img; rely on browser to lazy load or replace with next/image later
-                <img src={firstImg} alt={product.name} />
-              ) : (
-                <span>Sin imagen</span>
-              )}
-            </div>
+                <div className="product-image">
+                  {firstImg ? (
+                    // Use native img; rely on browser to lazy load or replace with next/image later
+                    <img src={firstImg} alt={product.name} />
+                  ) : (
+                    <span>Sin imagen</span>
+                  )}
+                </div>
             <div className="product-info">
               <h3 className="product-name">{product.name}</h3>
               <p className="product-price">${product.price.toFixed(2)}</p>
@@ -149,13 +152,34 @@ export default function ProductList() {
               <div className="product-actions">
                 <button
                   className="btn btn-primary"
-                  onClick={() => {
-                    const token = localStorage.getItem('token')
-                    if (!token) {
+                  onClick={async () => {
+                    const storedToken = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+                    if (!storedToken) {
                       window.location.href = '/login'
                       return
                     }
-                    // TODO: agregar al carrito
+
+                    try {
+                      const res = await fetch('/api/cart', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'x-user-id': storedToken,
+                        },
+                        body: JSON.stringify({ productId: product.id, quantity: 1 }),
+                      })
+                      if (!res.ok) {
+                        let txt = ''
+                        try { txt = await res.text() } catch (_) { txt = `HTTP ${res.status}` }
+                        alert('No se pudo agregar al carrito: ' + txt)
+                        return
+                      }
+                      // feedback simple
+                      alert('Producto agregado al carrito')
+                    } catch (e) {
+                      console.error('Error al añadir al carrito', e)
+                      alert('Error al añadir al carrito')
+                    }
                   }}
                 >
                   Agregar
@@ -163,6 +187,46 @@ export default function ProductList() {
                 <Link href={`/producto/${product.id}`} className="btn btn-secondary">
                   Ver
                 </Link>
+                {currentUser && currentUser.role === 'admin' && (
+                  <div style={{ display: 'inline-block', marginLeft: '0.5rem' }}>
+                    <button
+                      className="btn btn-secondary"
+                      onClick={() => {
+                        // redirect to admin page to edit
+                        window.location.href = '/admin/productos'
+                      }}
+                      style={{ marginRight: '0.3rem' }}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      className="btn btn-danger"
+                      onClick={async () => {
+                        if (!confirm('¿Eliminar este producto?')) return
+                        try {
+                          const storedToken = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+                          const res = await fetch(`/api/products/${product.id}`, {
+                            method: 'DELETE',
+                            headers: { 'x-user-id': storedToken || '' },
+                          })
+                          if (!res.ok) {
+                            let txt = ''
+                            try { txt = await res.text() } catch (_) { txt = `HTTP ${res.status}` }
+                            alert('No se pudo eliminar: ' + txt)
+                            return
+                          }
+                          // refresh list
+                          setProducts(prev => prev.filter(p => p.id !== product.id))
+                        } catch (e) {
+                          console.error('Error al eliminar producto', e)
+                          alert('Error al eliminar producto')
+                        }
+                      }}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
